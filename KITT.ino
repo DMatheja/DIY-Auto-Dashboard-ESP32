@@ -1,3 +1,102 @@
+void updateHeader() {
+  // TRICK: Wir setzen den "letzten Zustand" beim Start auf das GEGENTEIL (!).
+  // Dadurch ist 'menu != lastMenuState' beim allerersten Aufruf garantiert WAHR.
+  static bool lastMenuState = !menu;          
+  static bool lastConnectedState = !connected;
+
+  // CHECK: Hat sich der Status geändert? (Beim 1. Mal ist das immer JA)
+  if (menu != lastMenuState || connected != lastConnectedState) {
+    
+    // ------------------------------------------
+    // ZEICHNEN
+    // ------------------------------------------
+    
+    // 1. Bereich löschen (Sicherer Bereich 100px)
+    tft.fillRect(0, 0, 100, 24, TFT_BLACK);
+
+    if (menu) {
+      // === MENÜ MODUS ===
+      tft.setTextSize(2);
+      
+      if (connected) {
+        // ONLINE
+        tft.setTextColor(TFT_CYAN, TFT_BLACK);
+        tft.setCursor(2, 5);
+        tft.print("ONLINE");
+      } else {
+        // VERBINDE
+        tft.setTextColor(TFT_GREEN, TFT_BLACK);
+        tft.setCursor(2, 5);
+        tft.print("VERBINDE");
+      }
+      
+    } else {
+      // === STANDARD MODUS (ERDE) ===
+      tft.setTextSize(1);
+      
+      // Zeile 1
+      tft.setTextColor(TFT_WHITE, TFT_BLACK);
+      tft.setCursor(5, 3);
+      tft.print("Position:  ");
+      tft.setTextColor(TFT_GREEN, TFT_BLACK);
+      tft.print("ERDE");
+      
+      // Zeile 2
+      tft.setTextColor(TFT_WHITE, TFT_BLACK);
+      tft.setCursor(5, 13);
+      tft.println("Universum: C-137");
+    }
+
+    // ------------------------------------------
+    // NEUEN ZUSTAND MERKEN
+    // ------------------------------------------
+    lastMenuState = menu;
+    lastConnectedState = connected;
+  }
+}
+
+void drawStatusScreen() {
+  // Wir fangen erst ab Y=25 an zu löschen!
+  tft.fillRect(2, 25, 160, 70, TFT_BLACK);
+
+  // Header-Trennlinie
+  tft.setTextSize(1);
+  tft.setTextColor(TFT_WHITE, TFT_BLACK);
+  tft.setCursor(5, 25);
+  tft.println("-----Systemdiagnose-----");
+
+  // Große Schrift Einstellungen
+  tft.setTextSize(2); 
+
+  // SCHILDE
+  tft.setCursor(2, 38);
+  tft.setTextColor(TFT_CYAN, TFT_BLACK);
+  tft.println("SCHILDE:AKTIV"); 
+
+  // AUTOPILOT Label (statischer Teil)
+  tft.setCursor(2, 58);
+  tft.setTextColor(TFT_RED, TFT_BLACK);
+  tft.print("AUTOPILOT:"); 
+
+  // Explosionsgefahr
+  tft.setTextSize(1);
+  tft.setCursor(5, 75);
+  int unfall = random(0, 10);
+  
+  if (unfall > 6) tft.setTextColor(TFT_RED, TFT_BLACK);
+  else if (unfall > 3) tft.setTextColor(TFT_YELLOW, TFT_BLACK);
+  else tft.setTextColor(TFT_GREEN, TFT_BLACK);
+
+  tft.print("Explosionsgefahr: ");
+  tft.print(unfall);
+  tft.println("%");
+}
+// Alte Funktion, nutzt jetzt die schnelle neue Funktion
+// Damit vermeiden wir Code-Wiederholung und Delays beim Menü-Exit
+void systemDiagnose() {
+  drawStatusScreen();
+}
+
 void drawHeartbeat() {
   unsigned long now = millis();
 
@@ -75,69 +174,6 @@ void drawKITT() {
       kittCenter += kittDir;  // Direkt umkehren, um Flackern zu vermeiden
     }
   }
-}
-
-void systemDiagnose() {
-  tft.fillRect(2, 25, 156, 70, TFT_BLACK);
-  // Überschrift
-  tft.setTextColor(TFT_WHITE, TFT_BLACK);
-  tft.setTextSize(1);
-  tft.setCursor(5, 3);
-  tft.print("Position:  ");
-  tft.setTextColor(TFT_GREEN, TFT_BLACK);
-  //delay(300);
-
-  tft.print("ERDE");
-  tft.setTextColor(TFT_WHITE, TFT_BLACK);
-  // delay(500);
-  tft.setCursor(5, 13);
-  tft.println("Universum: C-137");
-  tft.setCursor(5, 25);
-  //delay(1500);
-  tft.println("-----Systemdiagnose-----");
-
-  tft.setCursor(5, 35);
-  //delay(1500);
-  tft.drawRect(0, 0, tft.width(), tft.height(), TFT_GREEN);
-  tft.setTextColor(TFT_GREEN, TFT_BLACK);
-  tft.println("Waffensysteme: STAND-BY");
-
-  tft.setCursor(5, 45);
-  tft.setTextColor(TFT_RED, TFT_BLACK);
-  //delay(400);
-  tft.drawRect(0, 0, tft.width(), tft.height(), TFT_CYAN);
-  tft.setTextColor(TFT_CYAN, TFT_BLACK);  // Neon-Grün
-  tft.println("Schilde:       ONLINE");
-
-  tft.setCursor(5, 55);
-  tft.setTextColor(TFT_RED, TFT_BLACK);
-  //delay(1000);
-  tft.drawRect(0, 0, tft.width(), tft.height(), TFT_RED);
-  tft.println("Autopilot:     DEFEKT");
-
-  tft.setCursor(5, 65);
-  tft.setTextColor(TFT_GREEN, TFT_BLACK);
-  //delay(700);
-  tft.print("Radar: STILL. ");
-  tft.setTextColor(TFT_YELLOW, TFT_BLACK);
-  tft.println(" ZU STILL?");
-  tft.drawRect(0, 0, tft.width(), tft.height(), TFT_WHITE);
-  // delay(1500);
-  tft.drawRect(0, 0, tft.width(), tft.height(), TFT_GREEN);
-  tft.setCursor(5, 75);
-  int unfallWahrscheinlichkeit = random(0, 10);
-  if (unfallWahrscheinlichkeit > 6) tft.setTextColor(TFT_RED, TFT_BLACK);
-  else if (unfallWahrscheinlichkeit > 3) tft.setTextColor(TFT_YELLOW, TFT_BLACK);
-  else if (unfallWahrscheinlichkeit > 0) tft.setTextColor(TFT_WHITE, TFT_BLACK);
-  else tft.setTextColor(TFT_GREEN, TFT_BLACK);
-
-  tft.print("Explosionsgefahr: ");
-  tft.print(unfallWahrscheinlichkeit);
-  tft.println("%");
-
-  tft.setTextColor(TFT_WHITE, TFT_BLACK);
-  //  delay(600);
-  tft.setTextSize(4);  // Größere Schrift für Spannung
 }
 
 void menuSetup() {

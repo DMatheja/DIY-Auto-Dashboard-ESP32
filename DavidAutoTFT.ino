@@ -38,7 +38,7 @@ void sendButtons(bool btnA, bool btnC) {
   outgoingData.buttonA = btnA;
   outgoingData.buttonC = btnC;
 
-  if(!btnA && !btnC) outgoingData.ack = ackCounter;
+  if (!btnA && !btnC) outgoingData.ack = ackCounter;
   strcpy(outgoingData.nachricht, "Hello There");
   Serial.print("Gesendet ");
 
@@ -109,9 +109,28 @@ bool beatQueued = false;
 const int spikeSequence[] = { 0, 6, -6, 2, 0 };
 int spikeIndex = -1;  // -1 = keine Sequenz aktiv
 
-//100ms
+//50ms (Update-Rate erhöht)
 unsigned long lastmillis = 0;
 unsigned long onlinemillis = 0;
+
+
+//Lowest Voltage
+float lowest_voltage = 15;
+
+// --- NEUE VARIABLEN FÜR BOOT GRAPH FEATURE ---
+unsigned long voltageOkTimer = 0;  // Zählt Zeit seit 14V stabil
+bool bootSequenceDone = false;     // Merkt sich ob wir schonmal erfolgreich gestartet sind
+bool wasBigGraph = false;          // Um den Bereich zu löschen wenn der Graph ausgeht
+// ---------------------------------------------
+
+// Startbildschirm mit großer Schrift
+// Deine Liste an coolen Status-Codes
+const char* pilotCodes[] = { "ERR", "404", "NUL", "---", "RIP", "???" };  //Müssen exakt 3 Buchstaben lang sein
+// Anzahl der Elemente automatisch berechnen
+const int pilotCodeCount = sizeof(pilotCodes) / sizeof(pilotCodes[0]);
+void updateHeader();
+
+
 // --- Setup ---
 void setup() {
   Serial.begin(115200);
@@ -149,116 +168,73 @@ void setup() {
   tft.fillScreen(TFT_BLACK);
   tft.drawRect(0, 0, tft.width(), tft.height(), TFT_GREEN);
 
-  // Überschrift
+  // Überschrift Allgemein
   tft.setTextColor(TFT_WHITE, TFT_BLACK);
 
-  //nur wenn der knopf nicht eingedrückt ist
-  if ((digitalRead(pinB) == HIGH)) {
-    tft.setTextSize(1);
-    tft.setCursor(5, 3);
-    tft.print("Position:  ");
-    tft.setTextColor(TFT_GREEN, TFT_BLACK);
+  // --- Boot Text (Position & Universum) ---
+  tft.setTextSize(1);
+  tft.setCursor(5, 3);
+  tft.print("Position:  ");
+  tft.setTextColor(TFT_GREEN, TFT_BLACK);
+  tft.print("ERDE");
 
-    delay(300);
+  tft.setTextColor(TFT_WHITE, TFT_BLACK);
+  tft.setCursor(5, 13);
+  tft.println("Universum: C-137");
+  // ----------------------------------------
 
-    tft.print("ERDE");
-    tft.setTextColor(TFT_WHITE, TFT_BLACK);
-    delay(500);
-    tft.setCursor(5, 13);
-    tft.println("Universum: C-137");
-    tft.setCursor(5, 25);
-    delay(1000);
-    tft.println("-----Systemdiagnose-----");
-
-    tft.setCursor(5, 35);
-    delay(1000);
-    tft.drawRect(0, 0, tft.width(), tft.height(), TFT_GREEN);
-    tft.setTextColor(TFT_GREEN, TFT_BLACK);
-    tft.println("Waffensysteme: STAND-BY");
-
-    tft.setCursor(5, 45);
-    tft.setTextColor(TFT_RED, TFT_BLACK);
-    delay(400);
-    tft.drawRect(0, 0, tft.width(), tft.height(), TFT_CYAN);
-    tft.setTextColor(TFT_CYAN, TFT_BLACK);  // Neon-Grün
-    tft.println("Schilde:       ONLINE");
-
-    tft.setCursor(5, 55);
-    tft.setTextColor(TFT_RED, TFT_BLACK);
-    delay(1000);
-    tft.drawRect(0, 0, tft.width(), tft.height(), TFT_RED);
-    tft.println("Autopilot:     DEFEKT");
-
-    tft.setCursor(5, 65);
-    tft.setTextColor(TFT_GREEN, TFT_BLACK);
-    delay(700);
-    tft.print("Radar: STILL. ");
-    tft.setTextColor(TFT_YELLOW, TFT_BLACK);
-    tft.println(" ZU STILL?");
-    tft.drawRect(0, 0, tft.width(), tft.height(), TFT_WHITE);
-    delay(1000);
-    tft.drawRect(0, 0, tft.width(), tft.height(), TFT_GREEN);
-    tft.setCursor(5, 75);
-    int unfallWahrscheinlichkeit = random(0, 10);
-    if (unfallWahrscheinlichkeit > 6) tft.setTextColor(TFT_RED, TFT_BLACK);
-    else if (unfallWahrscheinlichkeit > 3) tft.setTextColor(TFT_YELLOW, TFT_BLACK);
-    else if (unfallWahrscheinlichkeit > 0) tft.setTextColor(TFT_WHITE, TFT_BLACK);
-    else tft.setTextColor(TFT_GREEN, TFT_BLACK);
-
-    tft.print("Explosionsgefahr: ");
-    tft.print(unfallWahrscheinlichkeit);
-    tft.println("%");
-
-    tft.setTextColor(TFT_WHITE, TFT_BLACK);
-    delay(600);
-  }
   tft.setTextSize(4);  // Größere Schrift für Spannung
   tft.fillRect(startX, startY, areaWidth, areaHeight, TFT_RED);
+
   // Punktverlauf initialisieren
   for (int i = 0; i < maxPoints; i++) {
     pointBuffer[i] = graphH / 2;
   }
+
+  // Big Graph initialisieren
+  initBigGraph();
 }
 
-// --- Zeichne Spannungspunktverlauf ---
-void drawVoltageGraph() {
-  tft.fillRect(graphX, graphY, graphW, graphH, TFT_BLACK);  // Bereich löschen
-  tft.drawRect(graphX, graphY, graphW, graphH, TFT_WHITE);  // Rahmen zeichnen
-
-  for (int i = 0; i < maxPoints; i++) {
-    int px = graphX + 2 + i;
-    int py = graphY + 2 + pointBuffer[i];
-    if (py >= graphY + 2 && py < graphY + graphH - 2) {
-      tft.drawPixel(px, py, TFT_GREEN);
-    }
-    int yScreen = graphY + 2 + 7;  // = 90 + 2 + 7 = 99
-    tft.drawFastHLine(graphX + 2, yScreen, graphW - 4, TFT_DARKGREY);
-  }
-}
-
-// --- Puffer aktualisieren ---
-void shiftAndAddPoint(uint8_t newY) {
-  for (int i = 0; i < maxPoints - 1; i++) {
-    pointBuffer[i] = pointBuffer[i + 1];
-  }
-  pointBuffer[maxPoints - 1] = newY;
-}
 
 // --- Hauptloop ---
 void loop() {
-  if (millis() > lastmillis + 100) {
+  // Prüfen ob 50ms vergangen sind (vorher 100ms) -> Doppelt so schnell
+  if (millis() > lastmillis + 50) {
     lastmillis = millis();
 
-    /*  Serial.print("A: ");
-  Serial.print(btnA);
-  Serial.print(" | B: ");
-  Serial.print(btnB);
-  Serial.print(" | C: ");
-  Serial.println(btnC);
-  */
+    // 1. Spannung lesen
+    float voltage = readVoltage();
+    if (voltage > 14.9) voltage = 15;
+
+    // 2. Lowest Voltage Logik
+    if (voltage < lowest_voltage) lowest_voltage = voltage;
+
+    // 3. BOOT GRAPH LOGIK
+    // Timer resetten wenn Spannung unter 14V
+    if (voltage < 14.0) {
+      voltageOkTimer = millis();
+    }
+
+    // Prüfen ob 2 Sekunden vergangen sind
+    bool voltageIsStable = (millis() - voltageOkTimer > 2000);
+
+    // Graph anzeigen? (Nur wenn NICHT stabil UND Menü nicht offen)
+    // Das Menü hat Vorrang vor dem großen Boot-Graphen
+    bool showBigGraph = !voltageIsStable && !menu;
+
+    if (voltageIsStable && !bootSequenceDone) {
+      bootSequenceDone = true;  // Einmalig merken: Start war erfolgreich
+    }
+
+    // Welcher Wert soll als Zahl angezeigt werden?
+    float voltageToDisplay = voltage;
+    if (!bootSequenceDone && showBigGraph) {
+      voltageToDisplay = lowest_voltage;
+    }
 
 
-    if (menu) {
+    /* MENÜ LOGIK */
+    if (menu) {  //menu heißt wir sind im Waffenmodus
       if (btnA) {
 
         tft.drawRect(5, 54, 70, 32, TFT_RED);
@@ -275,10 +251,6 @@ void loop() {
         } else if (btnC) {
           sendButtons(false, true);
         }
-
-
-
-
 
         if (incomingData.buttonA) {
           tft.setTextSize(1);
@@ -320,54 +292,50 @@ void loop() {
           tft.print(incomingData.buttonC);
         }
 
-
-
-
         //große millis innerhalb kleine millis um effizienter zu arbeiten
-
         if (outgoingData.ack < incomingData.ack) {
 
           tft.setTextColor(TFT_WHITE, TFT_BLACK);
           drawNiceCheckmark(148, 26);
-                      tft.setCursor(5, 26);
-            tft.setTextColor(TFT_GREEN, TFT_BLACK);
-            tft.setTextSize(1);
-  tft.println(">>DATENLINK VERBUNDEN<<");
+          tft.setCursor(5, 26);
+          tft.setTextColor(TFT_GREEN, TFT_BLACK);
+          tft.setTextSize(1);
+          tft.println(">>DATENLINK VERBUNDEN<<");
           animationMode = 1;
           connected = true;
+          updateHeader();
         } else {
+
           tft.setTextColor(TFT_RED, TFT_BLACK);
           drawRedCross(148, 26);
-            tft.setCursor(5, 26);
-            tft.setTextColor(TFT_WHITE, TFT_BLACK);
-            tft.setTextSize(1);
-  tft.println("---VERBINDUNGSAUFBAU--- ");
+          tft.setCursor(5, 26);
+          tft.setTextColor(TFT_WHITE, TFT_BLACK);
+          tft.setTextSize(1);
+          tft.println("---VERBINDUNGSAUFBAU--- ");
           animationMode = 0;
           connected = false;
+          updateHeader();
         }
         tft.setTextSize(1);
-        tft.fillRect(1, 38,160,15, TFT_BLACK);
+        tft.fillRect(1, 38, 160, 15, TFT_BLACK);
         tft.setCursor(3, 38);
         tft.setTextColor(TFT_WHITE, TFT_BLACK);
         tft.print("ID-");
         tft.print(ackCounter);
         tft.print(" - ");
         tft.print(incomingData.nachricht);
-        if(ackCounter == 0){tft.print("Achtung, David!");}
+        if (ackCounter == 0) { tft.print("Hallo, David!"); }
         sendButtons(0, 0);
       }
+
+
+    } else {
+      updateAutopilotAnim();  // Prüft ständig, ob Zeit für ein Update ist
+      updateHeader();         //Und auf Erde setzen da wir !menu haben.
     }
 
 
-
-
-
-
-    float voltage = readVoltage();
-    if (voltage > 15) voltage = 15;
-
-
-    // Rahmenfarbe je nach Spannung
+    // Rahmenfarbe je nach Spannung (nutzt ECHTE Spannung, immer)
     if (voltage > 12.5) {
       tft.drawRect(0, 0, tft.width(), tft.height(), TFT_GREEN);
       tft.setTextColor(TFT_WHITE, TFT_BLACK);
@@ -381,30 +349,61 @@ void loop() {
       tft.drawRect(0, 0, tft.width(), tft.height(), TFT_RED);
       tft.setTextColor(TFT_RED, TFT_WHITE);
     }
+
     // Nur anzeigen, wenn sich etwas ändert
-    if (lastVoltage < 0 || fabs(voltage - lastVoltage) > 0.1) {
+    if (lastVoltage < 0 || fabs(voltageToDisplay - lastVoltage) > 0.1) {
       tft.fillRect(10, 95, 148, 28, TFT_BLACK);
       tft.setCursor(38, 95);  //Text Spannung
       tft.setTextSize(4);
-      if (voltage < 10.0) tft.print(' ');
-      tft.print(voltage, 1);
+      if (voltageToDisplay < 10.0) tft.print(' ');
+      tft.print(voltageToDisplay, 1);
       tft.print("V");
-      lastVoltage = voltage;
+      lastVoltage = voltageToDisplay;
     }
     tft.setTextColor(TFT_WHITE, TFT_BLACK);
 
+    // --- Boot Graph vs Normaler Graph ---
+    if (showBigGraph) {
+      // Großen Graph zeichnen
+      shiftAndAddBigPoint(voltage);
+      drawBigBootGraph();
+      wasBigGraph = true;
+
+      // Blitz-Symbol unten links zeichnen (statt kleinem Graph)
+      // Bereich leeren
+      tft.fillRect(graphX, graphY, graphW, graphH, TFT_BLACK);
+
+      // --- Blitz (Gelb) - Version: "Scharf & Dynamisch" ---
+
+      // Oberes Dreieck: Spitze oben rechts, Basis schräg nach links unten
+      // x1/y1 (Spitze oben), x2/y2 (Mitte Links), x3/y3 (Mitte Rechts)
+      tft.fillTriangle(graphX + 11, graphY + 5, graphX + 1, graphY + 20, graphX + 11, graphY + 20, TFT_YELLOW);
+
+      // Unteres Dreieck: Startet etwas "eingerückt" in der Mitte
+      // x1/y1 (Mitte Links versetzt), x2/y2 (Spitze ganz unten), x3/y3 (Mitte Rechts)
+      tft.fillTriangle(graphX + 10, graphY + 20, graphX + 10, graphY + 35, graphX + 20, graphY + 20, TFT_YELLOW);
+
+    } else {
+      // Aufräumen, wenn der große Graph gerade verschwunden ist
+      if (wasBigGraph) {
+        drawStatusScreen();  // Stellt Text wieder her
+        wasBigGraph = false;
+      }
+
+      // Kleinen Graph zeichnen
+      // Dies ist jetzt UNABHÄNGIG vom Menü, wie früher.
+      float maxVoltage = 15.0;
+      int plotY = map(voltage * 100, 0, maxVoltage * 100, graphH - 5, 0);
+      shiftAndAddPoint(plotY);
+      drawVoltageGraph();
+    }
+
+  }  // ENDE 100ms Zone (jetzt 50ms)
 
 
-    // --- Punkteverlauf berechnen & zeichnen ---
-    float maxVoltage = 15.0;  // Max. erwartete Spannung
-    int plotY = map(voltage * 100, 0, maxVoltage * 100, graphH - 5, 0);
-    shiftAndAddPoint(plotY);
-    drawVoltageGraph();
-
-    //updateScanner(115, 4);
-
-  }  //100ms zone
-  // Wechsel nach 10 Sekunden
+  // --- ANIMATIONEN (KITT/Heartbeat) ---
+  // Diese müssen AUSSERHALB der 100ms Zone liegen für flüssige Bewegung!
+  // Und sie dürfen auch laufen, wenn das Menü an ist (wie früher).
   if (millis() - startTime > 10000 && millis() - startTime < 10100) {  //einmalig
     animationMode = 1;
   }
@@ -415,12 +414,11 @@ void loop() {
     drawHeartbeat();
   }
 
+
   // GND = gedrückt → bool = true
   btnA = (digitalRead(pinA) == LOW);
   btnB = (digitalRead(pinB) == LOW);
   btnC = (digitalRead(pinC) == LOW);
-  // Testausgabe
-
 
   if (btnB & !menu) {
     menu = true;
@@ -430,14 +428,7 @@ void loop() {
   if (!btnB & menu) {
     menu = false;
     animationMode = 1;
+    // systemDiagnose(); -> Ist jetzt in KITT.ino ohne Delay (via drawStatusScreen)
     systemDiagnose();
   }
-}
-
-
-// --- Spannung lesen ---
-float readVoltage() {
-  int adcValue = analogRead(pinVoltage);
-  float voltageOut = (adcValue / 4095.0) * 3.3;
-  return voltageOut * multiplier;
 }
