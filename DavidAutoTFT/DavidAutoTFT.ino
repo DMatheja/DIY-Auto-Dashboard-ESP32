@@ -329,9 +329,15 @@ void loop() {
       }
 
 
-    } else {
-      updateAutopilotAnim();  // Prüft ständig, ob Zeit für ein Update ist
-      updateHeader();         //Und auf Erde setzen da wir !menu haben.
+} else {
+      // ÄNDERUNG: Nur animieren, wenn der große Graph NICHT aktiv ist
+      if (!showBigGraph) {
+        updateAutopilotAnim();
+      }
+      
+      // Prüft ständig, ob Zeit für ein Update ist
+      updateHeader();
+      // Und auf Erde setzen da wir !menu haben.
     }
 
 
