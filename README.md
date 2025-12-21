@@ -1,4 +1,7 @@
-mixxed english/german - sorry.
+Arduino IDE: ESP32 Setup: (you can skip this if you can already upload code to your ESP32 inside the Arduino IDE)
+Watch this 3min Video: https://youtu.be/ikBlhX-erSw?si=c95p9J_7GH4EHxvB
+
+Open the folder in this repository with the 4 files, one file has the same name as the folder, this is the "main" file. 
 
 How to use it: 
 Get familiar with the code, its easy to read and speaks for itself.
@@ -9,7 +12,7 @@ Upload Code to your ESP32
 
 Wire up your ESP32 according to the PIN mapping inside the code.
 
-It should just work.
+It should just work. ~(^^)~
 
 How the code works:
 
